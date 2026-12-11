@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Buddhabrot, explained</title>
+<meta name="description" content="WebGL simulator of the Buddhabrot, the fractal you get by tracing the paths of Mandelbrot orbits instead of only their escape time. Tune iterations, filters and colours (Nebulabrot), switch to Julia sets, and follow a step-by-step explanation with two small interactive labs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday: a curious explainer, calm and precise
+   IDEA a long-exposure astrophotograph: the image is built by light accumulating, like a night sky plate
+   PICTURE the live WebGL accumulation itself, large, filling as you watch
+   COLOUR night ground #06070c, starlight ink, cool white for escaping orbits, amber for bounded ones
+   TYPE Fraunces 600 for titles, Inter for text and controls
+   LAYOUT laptop: picture 60% left, control panel right; phone: title, picture, controls, then the lesson */
+:root{color-scheme:dark;--bg:#06070c;--panel:#0e111a;--line:#232a3b;--ink:#e9edf6;--mute:#9ba5b9;--cool:#b9d2ff;--amber:#ffb347;--teal:#7fd6c2}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+p{margin:0 0 .9em}
+a{color:var(--cool)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:12px}
+.top h1{font-size:clamp(34px,5vw,52px)}
+.lede{color:var(--mute);max-width:62ch;margin-top:10px}
+.sim{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.sim{grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);align-items:start}}
+.stage{position:relative;aspect-ratio:1;background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line);touch-action:none;cursor:grab}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage.drag{cursor:grabbing}
+.hud{position:absolute;left:12px;bottom:10px;right:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:#c9d1e3;pointer-events:none;text-shadow:0 1px 3px #000}
+.hud b{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+.zoom{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+.zoom button{width:44px;height:44px;padding:0;font-size:20px}
+.err{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.panel h3{font-size:19px;margin:4px 0 10px}
+.grp{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button{font:500 14px Inter,sans-serif;color:var(--ink);background:#171c29;border:1px solid #2c3449;border-radius:9px;min-height:40px;padding:0 12px;cursor:pointer}
+button:hover{border-color:#4a5674}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+button[aria-pressed=true]{background:#24304a;border-color:var(--cool);color:#fff}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.2em;align-items:center;gap:10px;margin:6px 0}
+.row label{font-size:14px}
+.row output{grid-column:3;font-size:14px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) auto;row-gap:0}.row input{grid-column:1/-1;grid-row:2}.row output{grid-column:2;grid-row:1}}
+.hint{font-size:13px;color:var(--mute);margin:-2px 0 8px;line-height:1.45}
+input[type=range]{width:100%;height:28px;background:none;-webkit-appearance:none;appearance:none}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:#2a3247;border-radius:4px}
+input[type=range]::-moz-range-track{height:4px;background:#2a3247;border-radius:4px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--cool);margin-top:-8px;border:0}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--cool);border:0}
+.amb input[type=range]::-webkit-slider-thumb{background:var(--amber)}
+.amb input[type=range]::-moz-range-thumb{background:var(--amber)}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:36px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--cool)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:2px}
+</style>
+<header class="band top">
+ <div class="wrap">
+  <h1>The Buddhabrot, the fractal of trajectories</h1>
+  <p class="lede">Instead of asking “does this point escape?”, we look at <em>where it travels</em>. Millions of trajectories stacked on top of each other, like a long-exposure photo of the night sky. The image builds up before your eyes; the explanation is just below.</p>
+  <p style="margin-top:6px;font-size:14px"><a href="fr.html" hreflang="fr" lang="fr">Version française</a></p>
+ </div>
+</header>
+
+<section class="band" style="padding-top:8px">
+ <div class="wrap sim">
+  <div>
+   <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zre" aria-label="Recenter" style="width:auto;padding:0 10px;font-size:14px">Recenter</button></div>
+    <div class="hud"><span><b id="sOrb">0</b> trajectories · <b id="sPts">0</b> points plotted</span><span><b id="sSmp">0</b> starting points tested</span></div>
+    <div class="err" id="err"></div>
+   </div>
+   <p class="hint" style="margin-top:8px">Drag to pan, + and − to zoom. Every settings change starts over from zero: the shape shows up within seconds, then the grain smooths out, like a long exposure.</p>
+  </div>
+  <div class="panel" id="panel">
+   <h3>Settings</h3>
+   <div class="chips" id="presets">
+    <button data-p="bouddha">Buddhabrot</button>
+    <button data-p="nebula">Nebulabrot</button>
+    <button data-p="anti">Anti-Buddhabrot</button>
+    <button data-p="julia">Julia c = −0.154 − 0.659i</button>
+    <button data-p="lapin">Douady rabbit</button>
+   </div>
+   <div class="grp">
+    <div class="chips"><button id="mM">Mandelbrot</button><button id="mJ">Julia</button></div>
+    <p class="hint" id="modeHint" style="margin-top:8px"></p>
+    <div id="cBox" class="amb">
+     <div class="row"><label for="cre">c, real part</label><input type="range" id="cre" min="-2" max="1" step="0.001"><output id="oCre"></output></div>
+     <div class="row"><label for="cim">c, imag. part</label><input type="range" id="cim" min="-1.5" max="1.5" step="0.001"><output id="oCim"></output></div>
+    </div>
+   </div>
+   <div class="grp">
+    <div class="row"><label for="maxit">Max iterations</label><input type="range" id="maxit" min="0" max="6" step="1"><output id="oMax"></output></div>
+    <p class="hint">Beyond this, a point is assumed never to escape. Higher values reveal finer details.</p>
+    <div class="row"><label for="minit">Minimum length</label><input type="range" id="minit" min="0" max="300" step="1"><output id="oMin"></output></div>
+    <p class="hint">Trajectories that escape too quickly are ignored: what remains are those that linger near the edge of the set.</p>
+    <div class="row"><label for="skip">Skip the start</label><input type="range" id="skip" min="1" max="20" step="1"><output id="oSkip"></output></div>
+    <div class="row"><label for="tail">Skip the end</label><input type="range" id="tail" min="0" max="40" step="1"><output id="oTail"></output></div>
+    <p class="hint">Cutting the last steps removes the “run” to infinity and keeps only the phase where the orbit follows the edge.</p>
+    <label class="chk"><input type="checkbox" id="esc"><span class="sw" style="background:var(--cool)"></span>Escaping trajectories</label>
+    <label class="chk"><input type="checkbox" id="bnd"><span class="sw" style="background:var(--amber)"></span>Bounded trajectories</label>
+   </div>
+   <div class="grp">
+    <div class="chips"><button id="pC">White and amber</button><button id="pN">Nebula</button><button id="rot">Rotate (Buddha)</button></div>
+    <div class="row" style="margin-top:8px"><label for="expo">Exposure</label><input type="range" id="expo" min="-2" max="2" step="0.05"><output id="oExpo"></output></div>
+    <div class="row"><label for="gam">Contrast</label><input type="range" id="gam" min="0.4" max="3" step="0.05"><output id="oGam"></output></div>
+    <div class="chips" style="margin-top:8px"><button id="pause">Pause</button><button id="clear">Clear</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.lesson{border-top:1px solid var(--line)}
+.lesson h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:8px}
+.lesson .sub{color:var(--mute);max-width:64ch;margin-bottom:26px}
+.step{display:grid;gap:22px 40px;grid-template-columns:minmax(0,1fr);padding:22px 0;border-top:1px solid var(--line)}
+@media(min-width:820px){.step{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.step h3{font-size:24px;margin-bottom:10px}
+.n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--cool);color:var(--cool);font:600 15px Inter,sans-serif;margin-right:10px;vertical-align:4px}
+.txt{max-width:62ch}
+.fig2{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000;touch-action:none}
+.fig2 canvas{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:14px;color:var(--mute);margin-top:8px;min-height:3em}
+.cap b{color:var(--ink);font-weight:600}
+.eq{font:500 18px Inter,sans-serif;background:#10141f;border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:inline-block;margin:4px 0 14px}
+.eq i{font-family:Fraunces,serif;font-style:italic}
+.k{color:var(--amber)}.w{color:var(--cool)}
+</style>
+<section class="band lesson">
+ <div class="wrap">
+  <h2>How it works, in six steps</h2>
+  <p class="sub">No prerequisites: you only need to know that a point of the plane can be seen as a number, and that this number can be squared. Both small maps below are interactive.</p>
+
+  <div class="step">
+   <div class="txt">
+    <h3><span class="n">1</span>A very simple rule, repeated</h3>
+    <p>Every point of the plane is a (so-called “complex”) number. Pick a point <i class="k">c</i>, start from <i>z</i> = 0, and apply the same rule again and again:</p>
+    <div class="eq"><i>z</i> → <i>z</i>² + <i class="k">c</i></div>
+    <p>Geometrically, “squaring” means <b>doubling the angle</b> of the point around the centre and <b>squaring its distance</b>. Then “+ <i class="k">c</i>” shifts it. The point jumps from place to place: this is its <b>orbit</b>.</p>
+    <p>Two possible fates. Either the point eventually leaves the circle of radius 2, and then it flies off to infinity: it <b>escapes</b>. Or it stays trapped forever in a bounded region.</p>
+    <p>Touch the map to pick <i class="k">c</i> and see its orbit.</p>
+   </div>
+   <div>
+    <div class="fig2" id="figA"><canvas id="labA" width="360" height="360"></canvas></div>
+    <p class="cap" id="capA"></p>
+   </div>
+  </div>
+
+  <div class="step">
+   <div class="txt">
+    <h3><span class="n">2</span>The usual picture keeps a single number</h3>
+    <p>The Mandelbrot set is the set of all <i class="k">c</i> whose orbit stays bounded: the black shape on the map. For the others, the pixel is coloured by the <b>number of steps</b> before escaping: that is the bluish halo around it.</p>
+    <p>Notice what gets thrown away: the whole path. We compute dozens or hundreds of positions, and keep only one number, stuck to the place where we started.</p>
+   </div>
+   <div class="txt">
+    <h3><span class="n">3</span>The Buddhabrot idea: keep the trace</h3>
+    <p>Melinda Green had the opposite idea in 1993. Take a large blank sheet where every pixel is a counter set to zero. For each starting point, follow its orbit and add <b>+1 to every pixel it passes through</b>.</p>
+    <p>A bright pixel is therefore a place where many orbits went through. It has nothing to do with where they started.</p>
+   </div>
+  </div>
+
+  <div class="step">
+   <div class="txt">
+    <h3><span class="n">4</span>By hand, then by the thousands</h3>
+    <p>Next to this text is the counting sheet. Each time you touch the map of step 1, the chosen orbit leaves its trace here. Then throw in random points: after a few tens of thousands, a silhouette appears.</p>
+    <p>Why keep only the escaping orbits? Tick the box to see: bounded orbits circle around a few points and count them hundreds of times. They drown out everything else.</p>
+    <p>And the most interesting ones are those that take a <b>long time</b> to escape. They start very close to the edge of the set, and before leaving, they follow it.</p>
+    <div class="chips" style="margin-top:10px"><button id="labAdd">Add 20,000 random points</button><button id="labClr">Clear</button></div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="labBnd">Also count the orbits that stay bounded</label>
+   </div>
+   <div>
+    <div class="fig2"><canvas id="labB" width="360" height="360"></canvas></div>
+    <p class="cap" id="capB"></p>
+   </div>
+  </div>
+
+  <div class="step">
+   <div class="txt">
+    <h3><span class="n">5</span>Why “Buddha”, and the Nebula</h3>
+    <p>With millions of orbits and the real axis turned vertical, the shape looks like a seated Buddha: head at the top, hands joined, legs crossed. That is the image of the “Buddhabrot” preset.</p>
+    <p>The “Nebula” version sorts orbits by length and gives each group a colour: fast ones in blue, medium ones in green, the slowest in red. It is the same trick as the false colours of Hubble telescope images.</p>
+   </div>
+   <div class="txt">
+    <h3><span class="n">6</span>Same game for Julia sets</h3>
+    <p>We can swap the roles: <i class="k">c</i> stays fixed, and it is the starting point <i>z</i> that is drawn at random. The usual picture then gives a Julia set.</p>
+    <p>When tracing the slow trajectories (and cutting their final run), they are the ones that <b>draw the edge of the Julia set</b>: a point that comes close to it follows it before breaking away. Bounded orbits, in <span class="k">amber</span>, instead pile up on the few points they converge to.</p>
+    <div class="chips"><button data-go="julia">See Julia −0.154 − 0.659i</button><button data-go="lapin">See the Douady rabbit</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.gpu{border-top:1px solid var(--line);color:var(--mute);font-size:15px}
+.gpu h2{font-size:26px;color:var(--ink);margin-bottom:10px}
+.cols{display:grid;gap:8px 40px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:820px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band gpu">
+ <div class="wrap">
+  <h2>What the graphics card does</h2>
+  <div class="cols">
+   <p>For each batch, the graphics card draws tens of thousands of starting points and computes how many steps each one lasts. The browser keeps only those that pass the filters and sorts them from longest to shortest.</p>
+   <p>Then, at each step, the card advances every orbit still alive by one notch (WebGL 2 transform feedback) and adds a point of light at its new position. The total is kept in floating point, then put on a logarithmic scale for display.</p>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MAXITS=[100,200,500,1000,2000,5000,10000];
+const DEF={mode:0,cre:-0.154,cim:-0.659,maxit:2,minit:0,skip:1,tail:0,esc:1,bnd:0,pal:0,rot:1,expo:0,gam:1,view:{cx:-0.4,cy:0,half:1.5}};
+const PRE={
+ bouddha:{...DEF,minit:3,gam:1.2},
+ nebula:{...DEF,maxit:4,pal:1,gam:1.2},
+ anti:{...DEF,maxit:2,esc:0,bnd:1,skip:1,gam:1.6},
+ julia:{...DEF,mode:1,maxit:4,minit:40,skip:3,tail:12,esc:1,bnd:1,rot:0,gam:1.5,view:{cx:0,cy:0,half:1.45}},
+ lapin:{...DEF,mode:1,cre:-0.123,cim:0.745,maxit:4,minit:30,skip:3,tail:10,esc:1,bnd:1,rot:0,gam:1.4,view:{cx:0,cy:0,half:1.5}}
+};
+let P=JSON.parse(JSON.stringify(PRE.bouddha));
+const fmt=(x,d=3)=>(x<0?'−':'')+Math.abs(x).toFixed(d);
+const big=n=>n>=1e9?(n/1e9).toFixed(1)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?Math.round(n/1e3)+' k':String(n);
+
+/* ---------- WebGL engine ---------- */
+const cv=$('gl');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false});
+let ok=!!gl&&!!gl.getExtension('EXT_color_buffer_float');
+function fail(msg){ok=false;const e=$('err');e.style.display='grid';e.textContent=msg;}
+if(!ok)fail("This browser does not support floating-point rendering with WebGL 2. The two maps in the explanation below still work.");
+
+const HASH=`uint h(uint x){x^=x>>16u;x*=0x7feb352du;x^=x>>15u;x*=0x846ca68bu;x^=x>>16u;return x;}`;
+const VS_INIT=`#version 300 es
+precision highp float;precision highp int;
+uniform uint uSeed;uniform int uMode;uniform vec2 uC;uniform int uMax;
+out float vN;
+${HASH}
+void main(){
+ uint s1=h(uint(gl_VertexID)^uSeed);uint s2=h(s1^0x68bc21ebu);
+ vec2 p=vec2(float(s1>>8u),float(s2>>8u))/16777216.0*4.0-2.0;
+ vec2 z=uMode==0?vec2(0.0):p;vec2 c=uMode==0?p:uC;
+ int n=uMax;bool inside=false;
+ if(uMode==0){float x=c.x-0.25;float q=x*x+c.y*c.y;
+  inside=q*(q+x)<0.25*c.y*c.y||(c.x+1.0)*(c.x+1.0)+c.y*c.y<0.0625;}
+ if(!inside){for(int i=0;i<uMax;i++){if(dot(z,z)>4.0){n=i;break;}z=vec2(z.x*z.x-z.y*z.y,2.0*z.x*z.y)+c;}}
+ vN=float(n);gl_Position=vec4(0.0);gl_PointSize=1.0;}`;
+const FS_NULL=`#version 300 es
+precision highp float;out vec4 o;void main(){o=vec4(0.0);}`;
+const VS_STEP=`#version 300 es
+precision highp float;
+layout(location=0) in vec4 aS;layout(location=1) in vec2 aI;
+uniform int uK;uniform int uSkip;uniform float uMax;uniform vec2 uCen;uniform float uHalf;uniform int uRot;
+out vec4 vS;out vec2 vI;out vec4 vCol;
+void main(){
+ vec2 z=aS.xy,c=aS.zw;z=vec2(z.x*z.x-z.y*z.y,2.0*z.x*z.y)+c;
+ vS=vec4(z,c);vI=aI;
+ vec2 p=(z-uCen)/uHalf;if(uRot==1)p=vec2(p.y,-p.x);
+ float n=aI.x;
+ vCol=n>=uMax?vec4(0,0,0,1):n<uMax*0.05?vec4(1,0,0,0):n<uMax*0.2?vec4(0,1,0,0):vec4(0,0,1,0);
+ gl_Position=(uK>=uSkip&&abs(p.x)<1.01&&abs(p.y)<1.01)?vec4(p,0.0,1.0):vec4(9.0,9.0,0.0,1.0);
+ gl_PointSize=1.0;}`;
+const FS_STEP=`#version 300 es
+precision highp float;in vec4 vCol;out vec4 o;void main(){o=vCol;}`;
+const VS_QUAD=`#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
+const FS_ADD=`#version 300 es
+precision highp float;uniform sampler2D uA,uB;out vec4 o;
+void main(){ivec2 i=ivec2(gl_FragCoord.xy);o=texelFetch(uA,i,0)+texelFetch(uB,i,0);}`;
+const FS_RED=`#version 300 es
+precision highp float;uniform sampler2D uA;uniform int uBlk;uniform int uRes;out vec4 o;
+void main(){ivec2 b=ivec2(gl_FragCoord.xy)*uBlk;vec4 m=vec4(0);
+ for(int y=0;y<64;y++){if(y>=uBlk)break;for(int x=0;x<64;x++){if(x>=uBlk)break;ivec2 q=b+ivec2(x,y);
+  if(q.x<uRes&&q.y<uRes){vec4 v=texelFetch(uA,q,0);m=max(m,vec4(v.r+v.g+v.b,max(v.r,v.g),v.b,v.a));}}}
+ o=m;}`;
+const FS_SHOW=`#version 300 es
+precision highp float;uniform sampler2D uA;uniform vec4 uRef;uniform float uEx,uGam;uniform int uPal;out vec4 o;
+float tm(float x,float r){if(r<=0.0||x<=0.0)return 0.0;return pow(clamp(log(1.0+uEx*x)/log(1.0+r),0.0,1.0),uGam);}
+void main(){vec4 a=texelFetch(uA,ivec2(gl_FragCoord.xy),0);
+ vec3 col=vec3(0.02,0.024,0.04);
+ if(uPal==0){col+=tm(a.r+a.g+a.b,uRef.x)*vec3(0.82,0.9,1.0);}
+ else{float r=uRef.y;col+=tm(a.r,r)*vec3(0.25,0.45,1.0)+tm(a.g,r)*vec3(0.3,0.95,0.5)+tm(a.b,max(uRef.z,r*0.05))*vec3(1.0,0.35,0.25);}
+ col+=tm(a.a,uRef.w)*vec3(0.95,0.6,0.2);
+ o=vec4(pow(clamp(col,0.0,1.0),vec3(1.0)),1.0);}`;
+
+function prog(vs,fs,tf){
+ const p=gl.createProgram();
+ for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}
+ if(tf)gl.transformFeedbackVaryings(p,tf,gl.INTERLEAVED_ATTRIBS);
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+ p.u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<n;i++){const nm=gl.getActiveUniform(p,i).name;p.u[nm]=gl.getUniformLocation(p,nm);}
+ return p;}
+
+const BMAX=1<<18, KMAX=24000;
+let pInit,pStep,pAdd,pRed,pShow,vaoE,vaoA,vaoB,bufN,bufA,bufB,tfo,res=0,tBatch,tAcc=[],fBatch,fAcc=[],tRed,fRed;
+function tex(w,h,fmt){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,fmt,w,h);
+ for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);return t;}
+function fbo(t){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('framebuffer');return f;}
+function vao(buf){const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,24,0);
+ gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,24,16);gl.bindVertexArray(null);return v;}
+function setup(){
+ pInit=prog(VS_INIT,FS_NULL,['vN']);pStep=prog(VS_STEP,FS_STEP,['vS','vI']);
+ pAdd=prog(VS_QUAD,FS_ADD);pRed=prog(VS_QUAD,FS_RED);pShow=prog(VS_QUAD,FS_SHOW);
+ vaoE=gl.createVertexArray();
+ bufN=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufN);gl.bufferData(gl.ARRAY_BUFFER,BMAX*4,gl.STREAM_READ);
+ bufA=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufA);gl.bufferData(gl.ARRAY_BUFFER,KMAX*24,gl.DYNAMIC_COPY);
+ bufB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufB);gl.bufferData(gl.ARRAY_BUFFER,KMAX*24,gl.DYNAMIC_COPY);
+ gl.bindBuffer(gl.ARRAY_BUFFER,null);
+ vaoA=vao(bufA);vaoB=vao(bufB);tfo=gl.createTransformFeedback();
+ tRed=tex(64,64,gl.RGBA32F);fRed=fbo(tRed);
+}
+function resize(){
+ const w=cv.clientWidth||600;const r=Math.max(400,Math.min(1024,Math.round(w*Math.min(window.devicePixelRatio||1,1.5))));
+ if(Math.abs(r-res)<res*0.12)return;
+ res=r;cv.width=cv.height=res;
+ for(const t of [tBatch,...tAcc])if(t)gl.deleteTexture(t);
+ tBatch=tex(res,res,gl.RGBA16F);fBatch=fbo(tBatch);
+ tAcc=[tex(res,res,gl.RGBA32F),tex(res,res,gl.RGBA32F)];fAcc=tAcc.map(fbo);
+ reset();
+}
+
+let cur=0,batch=null,B=16384,seed=1,budget=1.5e6,paused=false,frameN=0,ref=[0,0,0,0],st={smp:0,orb:0,pts:0},dirty=true,lastT=0;
+const nData=new Float32Array(BMAX),up=new Float32Array(KMAX*6);
+function reset(){
+ if(!ok)return;batch=null;st={smp:0,orb:0,pts:0};ref=[0,0,0,0];frameN=0;
+ for(const f of fAcc){gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}
+ dirty=true;
+}
+function hjs(x){x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;x=Math.imul(x,0x846ca68b);x^=x>>>16;return x>>>0;}
+function startBatch(){
+ const M=MAXITS[P.maxit],sd=hjs(seed++);
+ gl.useProgram(pInit);gl.uniform1ui(pInit.u.uSeed,sd);gl.uniform1i(pInit.u.uMode,P.mode);gl.uniform2f(pInit.u.uC,P.cre,P.cim);gl.uniform1i(pInit.u.uMax,M);
+ gl.bindVertexArray(vaoE);gl.enable(gl.RASTERIZER_DISCARD);
+ gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,tfo);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,bufN);
+ gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,B);gl.endTransformFeedback();
+ gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.disable(gl.RASTERIZER_DISCARD);
+ gl.bindBuffer(gl.COPY_READ_BUFFER,bufN);gl.getBufferSubData(gl.COPY_READ_BUFFER,0,nData,0,B);gl.bindBuffer(gl.COPY_READ_BUFFER,null);
+ st.smp+=B;
+ const skip=Math.max(1,P.skip),bLen=Math.min(M,300),keep=[];
+ for(let i=0;i<B;i++){const n=nData[i];let last;
+  if(n<M){if(!P.esc||n<P.minit)continue;last=n-1-P.tail;}else{if(!P.bnd)continue;last=bLen;}
+  if(last>=skip)keep.push(i,last);}
+ let cnt=keep.length/2;
+ const want=6000;B=Math.max(8192,Math.min(BMAX,Math.round(B*(cnt?Math.min(4,Math.max(.25,want/cnt)):4))));
+ if(cnt>KMAX)cnt=KMAX;
+ if(!cnt){batch=null;return;}
+ const idx=new Uint32Array(cnt);for(let j=0;j<cnt;j++)idx[j]=j;
+ idx.sort((a,b)=>keep[2*b+1]-keep[2*a+1]);
+ const maxLast=keep[2*idx[0]+1],alive=new Uint32Array(maxLast+2);
+ for(let j=0;j<cnt;j++){const i=keep[2*idx[j]],last=keep[2*idx[j]+1];
+  const s1=hjs((i^sd)>>>0),s2=hjs((s1^0x68bc21eb)>>>0);
+  const px=Math.fround((s1>>>8)/16777216*4)-2,py=Math.fround((s2>>>8)/16777216*4)-2;
+  const o=j*6;
+  if(P.mode===0){up[o]=0;up[o+1]=0;up[o+2]=px;up[o+3]=py;}else{up[o]=px;up[o+1]=py;up[o+2]=P.cre;up[o+3]=P.cim;}
+  up[o+4]=nData[i];up[o+5]=last;alive[last]++;st.pts+=last-skip+1;}
+ for(let k=maxLast;k>0;k--)alive[k-1]+=alive[k];
+ st.orb+=cnt;
+ gl.bindBuffer(gl.ARRAY_BUFFER,bufA);gl.bufferSubData(gl.ARRAY_BUFFER,0,up,0,cnt*6);gl.bindBuffer(gl.ARRAY_BUFFER,null);
+ batch={k:1,maxLast,alive};cur=0;
+}
+function runSteps(lim){
+ const M=MAXITS[P.maxit];let work=0;
+ gl.useProgram(pStep);gl.uniform1i(pStep.u.uSkip,Math.max(1,P.skip));gl.uniform1f(pStep.u.uMax,M);
+ gl.uniform2f(pStep.u.uCen,P.view.cx,P.view.cy);gl.uniform1f(pStep.u.uHalf,P.view.half);gl.uniform1i(pStep.u.uRot,P.rot);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fBatch);gl.viewport(0,0,res,res);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+ gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,tfo);
+ while(batch&&work<lim){
+  const c=batch.alive[batch.k];
+  gl.uniform1i(pStep.u.uK,batch.k);
+  gl.bindVertexArray(cur?vaoB:vaoA);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,cur?bufA:bufB);
+  gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,c);gl.endTransformFeedback();
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindVertexArray(null);
+  cur^=1;work+=c+1500;
+  if(++batch.k>batch.maxLast)batch=null;
+ }
+ gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.disable(gl.BLEND);
+ return work;
+}
+function quad(p,fb,w){gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,w);gl.bindVertexArray(vaoE);gl.drawArrays(gl.TRIANGLES,0,3);}
+function bindTex(p,name,unit,t){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(p.u[name],unit);}
+const redBuf=new Float32Array(64*64*4);
+function measure(){
+ const blk=Math.ceil(res/64);gl.useProgram(pRed);bindTex(pRed,'uA',0,tAcc[0]);gl.uniform1i(pRed.u.uBlk,blk);gl.uniform1i(pRed.u.uRes,res);
+ quad(pRed,fRed,64);gl.readPixels(0,0,64,64,gl.RGBA,gl.FLOAT,redBuf);
+ for(let c=0;c<4;c++){const v=[];for(let i=c;i<redBuf.length;i+=4)if(redBuf[i]>0)v.push(redBuf[i]);
+  if(v.length){v.sort((a,b)=>a-b);ref[c]=v[Math.floor(v.length*(c===3?0.995:0.97))];}}
+}
+function show(){
+ gl.useProgram(pShow);bindTex(pShow,'uA',0,tAcc[0]);
+ gl.uniform4f(pShow.u.uRef,ref[0],ref[1],ref[2],ref[3]);gl.uniform1f(pShow.u.uEx,Math.pow(2,P.expo));gl.uniform1f(pShow.u.uGam,P.gam);gl.uniform1i(pShow.u.uPal,P.pal);
+ quad(pShow,null,res);
+ $('sOrb').textContent=big(st.orb);$('sPts').textContent=big(st.pts);$('sSmp').textContent=big(st.smp);
+}
+function frame(t){
+ requestAnimationFrame(frame);
+ if(!ok)return;
+ const dt=t-lastT;lastT=t;
+ if(!paused&&!document.hidden){
+  if(dt>45)budget=Math.max(2e5,budget*0.85);else if(dt<24)budget=Math.min(3e7,budget*1.08);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fBatch);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  let work=0;
+  while(work<budget){if(!batch){startBatch();work+=B*3;continue;}work+=runSteps(budget-work);}
+  gl.useProgram(pAdd);bindTex(pAdd,'uA',0,tAcc[0]);bindTex(pAdd,'uB',1,tBatch);quad(pAdd,fAcc[1],res);
+  tAcc.reverse();fAcc.reverse();
+  frameN++;
+  if(frameN<12||frameN%20===0)measure();
+  dirty=true;
+ }
+ if(dirty){show();dirty=false;}
+}
+if(ok){try{setup();resize();new ResizeObserver(()=>resize()).observe(cv);requestAnimationFrame(frame);}catch(e){fail('WebGL error: '+e.message);console.error(e);}}
+
+/* ---------- controls ---------- */
+const ui={cre:'oCre',cim:'oCim',maxit:'oMax',minit:'oMin',skip:'oSkip',tail:'oTail',expo:'oExpo',gam:'oGam'};
+const DISP=new Set(['expo','gam']);
+function syncUI(){
+ for(const k in ui){$(k).value=P[k];}
+ $('oCre').textContent=fmt(P.cre);$('oCim').textContent=fmt(P.cim);$('oMax').textContent=MAXITS[P.maxit];$('oMin').textContent=P.minit;
+ $('oSkip').textContent=P.skip;$('oTail').textContent=P.tail;$('oExpo').textContent=(P.expo>0?'+':'')+fmt(P.expo,1);$('oGam').textContent=fmt(P.gam,2);
+ $('esc').checked=!!P.esc;$('bnd').checked=!!P.bnd;
+ $('mM').setAttribute('aria-pressed',P.mode===0);$('mJ').setAttribute('aria-pressed',P.mode===1);
+ $('pC').setAttribute('aria-pressed',P.pal===0);$('pN').setAttribute('aria-pressed',P.pal===1);$('rot').setAttribute('aria-pressed',P.rot===1);
+ $('cBox').style.display=P.mode?'block':'none';
+ $('modeHint').textContent=P.mode?'Julia: c is fixed (amber sliders), the starting point z is drawn at random.':'Mandelbrot: always start from z = 0 and draw c at random in the square [−2, 2]².';
+ $('pause').textContent=paused?'Resume':'Pause';
+}
+for(const k in ui){$(k).addEventListener('input',e=>{P[k]=+e.target.value;syncUI();if(DISP.has(k))dirty=true;else reset();});}
+$('esc').onchange=e=>{P.esc=e.target.checked?1:0;reset();};
+$('bnd').onchange=e=>{P.bnd=e.target.checked?1:0;reset();};
+$('mM').onclick=()=>{if(P.mode!==0){P.mode=0;P.view={...DEF.view};P.rot=1;}syncUI();reset();};
+$('mJ').onclick=()=>{if(P.mode!==1){P.mode=1;P.view={cx:0,cy:0,half:1.5};P.rot=0;}syncUI();reset();};
+$('pC').onclick=()=>{P.pal=0;syncUI();dirty=true;};
+$('pN').onclick=()=>{P.pal=1;syncUI();dirty=true;};
+$('rot').onclick=()=>{P.rot^=1;syncUI();reset();};
+$('pause').onclick=()=>{paused=!paused;syncUI();};
+$('clear').onclick=()=>reset();
+function preset(name){P=JSON.parse(JSON.stringify(PRE[name]));syncUI();reset();}
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>preset(b.dataset.p));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{preset(b.dataset.go);$('stage').scrollIntoView({block:'center'});});
+$('zin').onclick=()=>{P.view.half*=0.7;reset();};
+$('zout').onclick=()=>{P.view.half=Math.min(4,P.view.half/0.7);reset();};
+$('zre').onclick=()=>{P.view=P.mode?{cx:0,cy:0,half:1.5}:{...DEF.view};reset();};
+const stage=$('stage');let drag=null;
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,v:{...P.view}};stage.classList.add('drag');stage.setPointerCapture(e.pointerId);});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;cv.style.transform=`translate(${dx}px,${dy}px)`;});
+function endDrag(e){if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y,w=cv.clientWidth/2;
+ cv.style.transform='';stage.classList.remove('drag');
+ if(Math.abs(dx)+Math.abs(dy)>3){const sx=dx/w*drag.v.half,sy=-dy/w*drag.v.half;
+  const px=P.rot?-sy:sx,py=P.rot?sx:sy;P.view={cx:drag.v.cx-px,cy:drag.v.cy-py,half:drag.v.half};reset();}
+ drag=null;}
+stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
+syncUI();
+
+/* ---------- lessons: CPU labs ---------- */
+const S=360,X0=-2.2,Y1=1.6,SC=3.2/S;
+const toPx=(x,y)=>[(x-X0)/SC,(Y1-y)/SC];
+const A=$('labA'),ax=A.getContext('2d'),Bc=$('labB'),bx=Bc.getContext('2d');
+const bg=ax.createImageData(S,S);
+for(let j=0;j<S;j++)for(let i=0;i<S;i++){const cx=X0+(i+.5)*SC,cy=Y1-(j+.5)*SC;let x=0,y=0,n=0;
+ for(;n<120&&x*x+y*y<=4;n++){const t=x*x-y*y+cx;y=2*x*y+cy;x=t;}
+ const o=(j*S+i)*4;if(n>=120){bg.data[o]=bg.data[o+1]=bg.data[o+2]=0;}else{const t=Math.sqrt(n/120);bg.data[o]=12+60*t;bg.data[o+1]=18+110*t;bg.data[o+2]=40+200*t;}bg.data[o+3]=255;}
+function orbit(cx,cy,max){const pts=[[0,0]];let x=0,y=0;for(let k=0;k<max;k++){const t=x*x-y*y+cx;y=2*x*y+cy;x=t;pts.push([x,y]);if(x*x+y*y>4)return{pts,n:k+1};}return{pts,n:-1};}
+let labC=[-0.75,0.08];
+function drawA(){
+ ax.putImageData(bg,0,0);const o=orbit(labC[0],labC[1],200),pts=o.pts.slice(0,80);
+ ax.strokeStyle='rgba(255,255,255,.55)';ax.lineWidth=1;ax.beginPath();pts.forEach((p,i)=>{const [u,v]=toPx(p[0],p[1]);i?ax.lineTo(u,v):ax.moveTo(u,v);});ax.stroke();
+ ax.fillStyle='#fff';for(const p of pts){const [u,v]=toPx(p[0],p[1]);ax.fillRect(u-1.5,v-1.5,3,3);}
+ const [ou,ov]=toPx(0,0);ax.fillStyle='#7fd6c2';ax.beginPath();ax.arc(ou,ov,5,0,7);ax.fill();
+ const [cu,cv2]=toPx(labC[0],labC[1]);ax.fillStyle='#ffb347';ax.save();ax.translate(cu,cv2);ax.rotate(Math.PI/4);ax.fillRect(-5,-5,10,10);ax.restore();
+ ax.strokeStyle='rgba(255,255,255,.25)';ax.setLineDash([4,4]);ax.beginPath();const r=2/SC;ax.arc(ou,ov,r,0,7);ax.stroke();ax.setLineDash([]);
+ $('capA').innerHTML=`<b>c = ${fmt(labC[0])} ${labC[1]<0?'−':'+'} ${fmt(Math.abs(labC[1]))}i</b> · ` + (o.n>0?`the orbit leaves the circle (dotted) after <b>${o.n} steps</b>: it escapes. Its trace was just added to the sheet of step 4.`:`the orbit stays bounded (at least 200 steps): c belongs to the Mandelbrot set.`)+` Green dot: start z = 0; diamond: c.`;
+ return o;}
+const hist=new Float32Array(S*S);let labN=0,lastOrb=null;
+function addOrbit(o,force){if(o.n<0&&!force)return;const lim=o.n<0?o.pts.length:o.n;for(let k=1;k<lim;k++){const [u,v]=toPx(o.pts[k][0],o.pts[k][1]);const i=u|0,j=v|0;if(i>=0&&i<S&&j>=0&&j<S)hist[j*S+i]++;}labN++;}
+function drawB(){
+ let m=0;const v=[];for(let i=0;i<hist.length;i+=7)if(hist[i]>0)v.push(hist[i]);v.sort((a,b)=>a-b);m=v.length?v[Math.floor(v.length*.995)]:1;
+ const im=bx.createImageData(S,S),L=Math.log(1+m);
+ for(let i=0;i<hist.length;i++){const t=Math.min(1,Math.log(1+hist[i])/L),o=i*4;im.data[o]=6+200*t;im.data[o+1]=8+222*t;im.data[o+2]=14+241*t;im.data[o+3]=255;}
+ bx.putImageData(im,0,0);
+ if(lastOrb){bx.strokeStyle='rgba(255,179,71,.8)';bx.beginPath();lastOrb.pts.slice(0,lastOrb.n>0?lastOrb.n:60).forEach((p,i)=>{const [u,v2]=toPx(p[0],p[1]);i?bx.lineTo(u,v2):bx.moveTo(u,v2);});bx.stroke();}
+ $('capB').innerHTML=`<b>${labN.toLocaleString('en-US')} orbits</b> deposited${$('labBnd').checked?', bounded ones included':' (escaping ones only)'}. In amber, the last orbit picked by hand.`;
+}
+function randomBatch(n){const keepB=$('labBnd').checked;for(let i=0;i<n;i++){const cx=-2+4*Math.random(),cy=-2+4*Math.random();const o=orbit(cx,cy,keepB?200:500);if(o.n>0||keepB)addOrbit(o,keepB);}}
+function pickA(e){const r=A.getBoundingClientRect();const u=(e.clientX-r.left)/r.width*S,v=(e.clientY-r.top)/r.height*S;labC=[X0+u*SC,Y1-v*SC];const o=drawA();lastOrb=o;addOrbit(o,$('labBnd').checked);drawB();}
+let labDown=false;
+A.addEventListener('pointerdown',e=>{labDown=true;A.setPointerCapture(e.pointerId);pickA(e);});
+A.addEventListener('pointermove',e=>{if(labDown)pickA(e);});
+A.addEventListener('pointerup',()=>labDown=false);
+$('labAdd').onclick=()=>{randomBatch(20000);drawB();};
+$('labClr').onclick=()=>{hist.fill(0);labN=0;lastOrb=null;drawB();};
+$('labBnd').onchange=()=>{hist.fill(0);labN=0;randomBatch(20000);drawB();};
+lastOrb=drawA();addOrbit(lastOrb);randomBatch(20000);drawB();
+}
+</script>
+</body>
+</html>
