@@ -4,6 +4,8 @@ A WebGL 2 simulator of the **Buddhabrot**. Instead of colouring each point of th
 
 The page also explains, step by step and with two small interactive labs, how the image is built.
 
+**Live:** https://vincentcqd.github.io/buddhabrot/ ([version française](https://vincentcqd.github.io/buddhabrot/fr.html))
+
 - English: `index.html`
 - French: `fr.html`
 
