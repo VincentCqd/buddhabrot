@@ -232,7 +232,8 @@ const PRE={
  julia:{...DEF,mode:1,maxit:4,minit:40,skip:3,tail:12,esc:1,bnd:1,rot:0,gam:1.5,view:{cx:0,cy:0,half:1.45}},
  lapin:{...DEF,mode:1,cre:-0.123,cim:0.745,maxit:4,minit:30,skip:3,tail:10,esc:1,bnd:1,rot:0,gam:1.4,view:{cx:0,cy:0,half:1.5}}
 };
-let P=JSON.parse(JSON.stringify(PRE.bouddha));
+const START={...DEF,maxit:4,pal:1,expo:-1.1,gam:1.85};
+let P=JSON.parse(JSON.stringify(START));
 const fmt=(x,d=3)=>(x<0?'−':'')+Math.abs(x).toFixed(d).replace('.',',');
 const big=n=>n>=1e9?(n/1e9).toFixed(1).replace('.',',')+' Md':n>=1e6?(n/1e6).toFixed(1).replace('.',',')+' M':n>=1e3?Math.round(n/1e3)+' k':String(n);
 
